@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TabTailor",
-  "version": "2.6",
-  "description": "The Official Master Tailor for your tab management. Triage stale tabs with precision and branding.",
+  "version": "2.6.1",
+  "description": "Find tabs you have not looked at in a while, grouped by how long they have sat idle, and close or keep them in one click.",
   "permissions": [
     "tabs",
     "storage"

@@ -4,7 +4,11 @@
   <meta charset="UTF-8">
   <title>TabTailor - The Master Tailor</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,700;1,400&display=swap');
+    /* Crimson Text is bundled (SIL OFL 1.1, see assets/fonts/OFL.txt) so the
+       popup makes no network requests. */
+    @font-face { font-family: 'Crimson Text'; font-style: normal; font-weight: 400; font-display: swap; src: url('assets/fonts/CrimsonText-Regular.woff2') format('woff2'); }
+    @font-face { font-family: 'Crimson Text'; font-style: normal; font-weight: 700; font-display: swap; src: url('assets/fonts/CrimsonText-Bold.woff2') format('woff2'); }
+    @font-face { font-family: 'Crimson Text'; font-style: italic; font-weight: 400; font-display: swap; src: url('assets/fonts/CrimsonText-Italic.woff2') format('woff2'); }
 
     :root {
       /* Palette Harmonization: Marine Blue & Slate 50 */
@@ -386,7 +390,7 @@
     </div>
 
     <div class="footer-patch">
-      TabTailor Official v2.6 &copy; 2026
+      TabTailor v2.6.1 &copy; 2026
     </div>
   </div>
 
