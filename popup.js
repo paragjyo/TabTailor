@@ -56,8 +56,11 @@ document.addEventListener('DOMContentLoaded', () => {
           return inactiveMs >= staleThresholdMs;
         });
 
+        staleList.replaceChildren();
+
         if (staleTabs.length === 0) {
-          staleList.innerHTML = '<div class="empty-state">No threads meet the ' + currentSettings.threshold + 'm stale threshold...</div>';
+          const empty = el('div', 'empty-state', `No threads meet the ${currentSettings.threshold}m stale threshold...`);
+          staleList.appendChild(empty);
           masterSnipBtn.style.display = 'none';
           return;
         }
@@ -71,60 +74,82 @@ document.addEventListener('DOMContentLoaded', () => {
           return acc;
         }, { critical: [], fraying: [], loose: [] });
 
-        staleList.innerHTML = '';
-        renderGroup('Critical Snarls', groups.critical, 'priority-critical');
-        renderGroup('Fraying Threads', groups.fraying, 'priority-fraying');
-        renderGroup('Loose Ends', groups.loose, 'priority-loose');
+        // Rendered synchronously from one snapshot, so the order is fixed.
+        renderGroup('Critical Snarls', groups.critical, 'priority-critical', stats, now);
+        renderGroup('Fraying Threads', groups.fraying, 'priority-fraying', stats, now);
+        renderGroup('Loose Ends', groups.loose, 'priority-loose', stats, now);
+        attachActionListeners();
       });
     });
   }
 
-  function renderGroup(title, tabs, className) {
+  // Builds an element; text always goes in as textContent, never as HTML,
+  // because tab titles come from arbitrary web pages.
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const FALLBACK_FAVICON = 'assets/icon-16.png';
+
+  function safeFavicon(url) {
+    return /^(https?:|data:image\/)/i.test(url || '') ? url : FALLBACK_FAVICON;
+  }
+
+  function renderGroup(title, tabs, className, stats, now) {
     if (tabs.length === 0) return;
 
-    chrome.storage.local.get({ tabStats: {} }, (data) => {
-      const stats = data.tabStats;
-      const now = Date.now();
-      tabs.sort((a, b) => stats[a.id].staleSince - stats[b.id].staleSince);
+    tabs.sort((a, b) => stats[a.id].staleSince - stats[b.id].staleSince);
 
-      const groupDiv = document.createElement('div');
-      groupDiv.className = `priority-group ${className}`;
-      
-      let html = `
-        <div class="group-header">
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <input type="checkbox" class="stitch-checkbox group-checkbox">
-            <span>${title}</span>
-          </div>
-          <span>${tabs.length} Tabs</span>
-        </div>
-      `;
+    const groupDiv = el('div', `priority-group ${className}`);
 
-      html += tabs.map(tab => {
-        const inactiveMs = now - stats[tab.id].staleSince;
-        const favicon = tab.favIconUrl || 'https://www.google.com/s2/favicons?domain=unknown';
-        return `
-          <div class="tab-thread" id="thread-${tab.id}">
-            <input type="checkbox" class="stitch-checkbox row-checkbox" data-tab-id="${tab.id}">
-            <div class="tab-info">
-              <img src="${favicon}" class="tab-favicon" onerror="this.src='https://www.google.com/s2/favicons?domain=unknown'">
-              <div class="tab-text">
-                <span class="tab-title">${tab.title}</span>
-                <span class="tab-time">${formatInactiveTime(inactiveMs)}</span>
-              </div>
-            </div>
-            <div class="tab-actions">
-              <button class="action-btn keep-btn" data-id="${tab.id}" title="Keep Thread">📌</button>
-              <button class="action-btn snip-btn" data-id="${tab.id}" title="Snip Thread">✂️</button>
-            </div>
-          </div>
-        `;
-      }).join('');
+    const header = el('div', 'group-header');
+    const headerLeft = el('div');
+    headerLeft.style.cssText = 'display: flex; align-items: center; gap: 8px;';
+    const groupCheckbox = el('input', 'stitch-checkbox group-checkbox');
+    groupCheckbox.type = 'checkbox';
+    headerLeft.append(groupCheckbox, el('span', null, title));
+    header.append(headerLeft, el('span', null, `${tabs.length} Tabs`));
+    groupDiv.appendChild(header);
 
-      groupDiv.innerHTML = html;
-      staleList.appendChild(groupDiv);
-      attachActionListeners();
-    });
+    for (const tab of tabs) {
+      const inactiveMs = now - stats[tab.id].staleSince;
+
+      const row = el('div', 'tab-thread');
+      row.id = `thread-${tab.id}`;
+
+      const rowCheckbox = el('input', 'stitch-checkbox row-checkbox');
+      rowCheckbox.type = 'checkbox';
+      rowCheckbox.dataset.tabId = tab.id;
+
+      const info = el('div', 'tab-info');
+      const favicon = el('img', 'tab-favicon');
+      favicon.alt = '';
+      favicon.addEventListener('error', () => { favicon.src = FALLBACK_FAVICON; }, { once: true });
+      favicon.src = safeFavicon(tab.favIconUrl);
+
+      const text = el('div', 'tab-text');
+      const titleSpan = el('span', 'tab-title', tab.title || tab.url || 'Untitled');
+      titleSpan.title = tab.title || '';
+      text.append(titleSpan, el('span', 'tab-time', formatInactiveTime(inactiveMs)));
+      info.append(favicon, text);
+
+      const actions = el('div', 'tab-actions');
+      const keepBtn = el('button', 'action-btn keep-btn', '📌');
+      keepBtn.dataset.id = tab.id;
+      keepBtn.title = 'Keep Thread';
+      const snipBtn = el('button', 'action-btn snip-btn', '✂️');
+      snipBtn.dataset.id = tab.id;
+      snipBtn.title = 'Snip Thread';
+      actions.append(keepBtn, snipBtn);
+
+      row.append(rowCheckbox, info, actions);
+      groupDiv.appendChild(row);
+    }
+
+    staleList.appendChild(groupDiv);
   }
 
   function updateBulkBar() {
@@ -183,11 +208,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.keep-btn').forEach(btn => {
       btn.onclick = (e) => {
         const tabId = parseInt(e.target.closest('button').dataset.id, 10);
-        chrome.storage.local.get({ tabStats: {} }, (data) => {
-          const stats = data.tabStats;
-          delete stats[tabId];
-          chrome.storage.local.set({ tabStats: stats }, refreshTriageList);
-        });
+        // The background worker owns tabStats writes, so ask it to do this.
+        chrome.runtime.sendMessage({ type: 'keepTab', tabId }, refreshTriageList);
       };
     });
   }
